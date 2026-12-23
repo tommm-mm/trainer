@@ -11,6 +11,7 @@ export type Slot = {
   session_type: string;
   target_distance_km: number | null;
   status: string;
+  notes?: string | null;
 };
 
 /** Why a session can't go to that day, or null when it can. */

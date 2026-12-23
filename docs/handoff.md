@@ -32,6 +32,17 @@ For a new Claude Code session. Read `docs/architecture.md` (build status + formu
 | Cowork feedback | quick check-in (calves, niggle), draft checks in SQL, run detail (splits, laps, decoupling), wellness/recovery | #19 |
 | F | installable app (PWA) + push notifications: proposal summary, 16:00 check-in reminder | #20 |
 
+## Easier editing (23 Dec 2026)
+
+| Step | What | PR |
+|---|---|---|
+| 1 | sessions: edit sheet, move, swap, duplicate | #32 |
+| 2 | Undo on deletes, instant day taps, loading skeletons, week swipe | #33 |
+| 3 | gym templates autosave + drag to reorder, editable manual runs | #34 |
+| 4 | Today: "Needs you" above the stats, handled in place, next week's proposals included | #35 |
+
+Tested in a browser against a fake backend, not on the phone. Decisions behind them: `docs/architecture.md`.
+
 ## Done since #19 (verified on live data 9 Oct)
 
 - Wellness: 121 days synced (HRV, resting HR, sleep, VO₂max, CTL/ATL); field names right.
