@@ -1,9 +1,9 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { startTransition, useActionState, useState } from "react";
 import { paceFromRun } from "@/lib/format";
 import { btnPrimary, inputCls, labelCls } from "@/components/ui";
-import { logWorkout } from "./actions";
+import { logWorkout, updateRun } from "./actions";
 
 type Plan = {
   id: string;
@@ -13,18 +13,31 @@ type Plan = {
   notes: string | null;
 };
 
+export type RunValues = {
+  id: string;
+  distance_km: number | null;
+  duration_min: number | null;
+  avg_hr: number | null;
+  max_hr: number | null;
+  elevation_m: number | null;
+  rpe: number | null;
+};
+
 export function LogForm({
   date,
   plan,
+  run,
 }: {
   date: string;
   plan: Plan | null;
+  /** Editing this run instead of logging a new one. */
+  run?: RunValues | null;
 }) {
-  const [state, action, pending] = useActionState(logWorkout, { error: null });
+  const [state, action, pending] = useActionState(run ? updateRun.bind(null, run.id) : logWorkout, { error: null });
   const [distance, setDistance] = useState(
-    plan?.target_distance_km ? String(plan.target_distance_km) : "",
+    run ? String(run.distance_km ?? "") : plan?.target_distance_km ? String(plan.target_distance_km) : "",
   );
-  const [duration, setDuration] = useState("");
+  const [duration, setDuration] = useState(String(run?.duration_min ?? ""));
 
   const pace = paceFromRun(
     Number(distance.replace(",", ".")),
@@ -32,7 +45,15 @@ export function LogForm({
   );
 
   return (
-    <form action={action} className="flex flex-col gap-4">
+    <form
+      className="flex flex-col gap-4"
+      onSubmit={(e) => {
+        // Not `action=`: React would clear what you typed when a value is wrong.
+        e.preventDefault();
+        const form = new FormData(e.currentTarget);
+        startTransition(() => action(form));
+      }}
+    >
       {plan && <input type="hidden" name="plan_id" value={plan.id} />}
 
       {plan && (
@@ -81,19 +102,19 @@ export function LogForm({
         </p>
         <label className={labelCls}>
           Avg HR
-          <input name="avg_hr" inputMode="numeric" className={inputCls} />
+          <input name="avg_hr" inputMode="numeric" defaultValue={run?.avg_hr ?? ""} className={inputCls} />
         </label>
         <label className={labelCls}>
           Max HR
-          <input name="max_hr" inputMode="numeric" className={inputCls} />
+          <input name="max_hr" inputMode="numeric" defaultValue={run?.max_hr ?? ""} className={inputCls} />
         </label>
         <label className={labelCls}>
           Elevation (m)
-          <input name="elevation_m" inputMode="numeric" className={inputCls} />
+          <input name="elevation_m" inputMode="numeric" defaultValue={run?.elevation_m ?? ""} className={inputCls} />
         </label>
         <label className={labelCls}>
           RPE (1-10)
-          <input name="rpe" inputMode="numeric" className={inputCls} />
+          <input name="rpe" inputMode="numeric" defaultValue={run?.rpe ?? ""} className={inputCls} />
         </label>
       </div>
 
@@ -111,7 +132,7 @@ export function LogForm({
       )}
 
       <button disabled={pending} className={`${btnPrimary} py-2.5`}>
-        {pending ? "Saving…" : "Save run"}
+        {pending ? "Saving…" : run ? "Save changes" : "Save run"}
       </button>
     </form>
   );
