@@ -15,6 +15,7 @@ import { CoachInbox } from "@/components/coach-inbox";
 import { approveWeek } from "../week/actions";
 import { PlanRow, type PlanTemplate } from "../week/plan-row";
 import { AddSession } from "../week/add-session";
+import type { PickerData } from "../week/day-picker";
 import { RunDetailView } from "@/components/run-detail";
 
 import { dayState, loadWeek, type DayState } from "../week/load";
@@ -27,7 +28,7 @@ export default async function PlanPage({ searchParams }: PageProps<"/plan">) {
   const {
     today, monday, sunday, isCurrentWeek, plans, activities, workouts, templates, templateName,
     seasonWeek, weekLoad, inbox, checks, loadError, proposedCount, plannedKm, doneKm, gymDates, gymTarget,
-    weekMuscles, syncWarning, lastSyncError,
+    weekMuscles, syncWarning, lastSyncError, picker,
   } = w;
   const days = weekDays(monday);
   // The open day: ?day= when it's in this week, else today (this week) or Monday.
@@ -148,6 +149,7 @@ export default async function PlanPage({ searchParams }: PageProps<"/plan">) {
           workouts={workouts.filter((x) => x.date === day)}
           templates={templates}
           templateName={templateName}
+          picker={picker}
         />
       </ol>
 
@@ -263,6 +265,7 @@ function DayCard({
   workouts,
   templates,
   templateName,
+  picker,
 }: {
   day: string;
   isToday: boolean;
@@ -271,6 +274,7 @@ function DayCard({
   workouts: StrengthSession[];
   templates: PlanTemplate[];
   templateName: Map<string, string>;
+  picker: PickerData;
 }) {
   const runs = activities.filter((a) => a.type === "run");
   // Garmin strength sessions linked to a logged workout are shown on the workout line.
@@ -300,7 +304,7 @@ function DayCard({
           <p className="text-xs text-neutral-600">Rest day: nothing planned.</p>
         )}
         {plans.map((p) => (
-          <PlanRow key={p.id} plan={p} templates={templates} />
+          <PlanRow key={p.id} plan={p} templates={templates} picker={picker} />
         ))}
 
         {hasLogs && (
@@ -348,7 +352,7 @@ function DayCard({
           </div>
         )}
 
-        <AddSession day={day} templates={templates} />
+        <AddSession key={day} day={day} templates={templates} picker={picker} />
       </div>
     </li>
   );

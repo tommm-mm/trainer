@@ -88,6 +88,7 @@ export default async function TodayPage() {
           done={doneToday}
           templateName={templateName}
           blockLine={blockLine}
+          picker={w.picker}
         />
       )}
       {travelToday && (

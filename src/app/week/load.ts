@@ -12,6 +12,8 @@ import { loadSeasonWeek } from "@/lib/season/queries";
 import { loadAthlete, loadWeeks } from "@/lib/athlete";
 import { checkWeek, legSets, travelByDay, type Check, type TravelKind } from "@/lib/week-checks";
 import { loadInbox } from "@/lib/coach/queries";
+import { pickerWeeks } from "@/lib/plan-edit";
+import type { PickerData } from "./day-picker";
 import { type PlanTemplate } from "./plan-row";
 import { syncRow } from "@/lib/health";
 import { BASELINE_DAYS, RECENT_DAYS, recoveryStatus, type WellnessDay } from "@/lib/recovery";
@@ -22,6 +24,8 @@ export async function loadWeek(week: string | string[] | undefined) {
   const monday = mondayOf(typeof week === "string" && isISODate(week) ? week : today);
   const sunday = addDays(monday, 6);
   const isCurrentWeek = monday === mondayOf(today);
+
+  const weeks = pickerWeeks(monday, today);
 
   const supabase = await createClient();
   const [
@@ -86,7 +90,7 @@ export async function loadWeek(week: string | string[] | undefined) {
 
   // This week's targets from the approved season (Season tab), load and time in zones,
   // and the plans of the 2 days either side (spacing checks across the week boundary).
-  const [seasonWeek, weekLoad, edgeRes, inbox, wellnessRes, syncRes, travelRes] = await Promise.all([
+  const [seasonWeek, weekLoad, edgeRes, inbox, wellnessRes, syncRes, travelRes, slotsRes] = await Promise.all([
     goal ? loadSeasonWeek(supabase, goal.id, monday).catch(() => null) : null,
     loadAthlete(supabase, today)
       .then(async (athlete) => ({ athlete, ...(await loadWeeks(supabase, athlete, [monday], today)) }))
@@ -114,6 +118,14 @@ export async function loadWeek(week: string | string[] | undefined) {
       .gte("end_date", monday < today ? monday : today)
       .order("start_date")
       .limit(30),
+    // What's on each day a session can move to (the day picker).
+    supabase
+      .from("weekly_plans")
+      .select("id, day, session_type, target_distance_km, status")
+      .gte("day", weeks[0])
+      .lte("day", addDays(weeks[weeks.length - 1], 6))
+      .order("day")
+      .order("created_at"),
   ]);
   const syncHealth = syncRes.data
     ? syncRow({ lastSyncAt: syncRes.data.last_sync_at, lastSyncError: syncRes.data.last_sync_error }, new Date())
@@ -160,7 +172,8 @@ export async function loadWeek(week: string | string[] | undefined) {
   const flags = flagsRes.data ?? [];
   const pendingFeedback = feedbackRes.data ?? [];
   const nextFeedback = pendingFeedback[0];
-  const loadError = plansRes.error ?? activitiesRes.error ?? flagsRes.error ?? templatesRes.error;
+  const loadError = plansRes.error ?? activitiesRes.error ?? flagsRes.error ?? templatesRes.error ?? slotsRes.error;
+  const picker: PickerData = { today, weeks, slots: slotsRes.data ?? [] };
   const proposedCount = plans.filter((p) => p.status === "proposed").length;
   // Gentle nudge when there's no check-in in the last 4 days (today included).
   const lastCheckin = lastCheckinRes.data?.date ?? null;
@@ -214,7 +227,7 @@ export async function loadWeek(week: string | string[] | undefined) {
     today, monday, sunday, isCurrentWeek, goal, plans, activities, workouts, templates, templateName,
     seasonWeek, weekLoad, inbox, checks, flags, pendingFeedback, nextFeedback, loadError, proposedCount,
     daysSinceCheckin, recovery, showQuickCheckin, plannedKm, doneKm, gymDates, gymTarget, action,
-    weekMuscles, syncWarning, lastSyncError: syncRes.data?.last_sync_error ?? null, wellness, trips, travel,
+    weekMuscles, syncWarning, lastSyncError: syncRes.data?.last_sync_error ?? null, wellness, trips, travel, picker,
   };
 }
 

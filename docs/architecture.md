@@ -182,7 +182,7 @@ Race weeks (goal and tune-ups) skip ramp, share and cap checks.
 
 ## How the screens use the data
 
-- **Week View** — `weekly_plans` for the selected Monday (`?week=YYYY-MM-DD`) plus that week's `activities` / `gym_sessions` and unresolved `flags`. Status changes (approve, edit → `edited`, done → `completed`) only happen on a tap. Manually added sessions start as `approved`.
+- **Week View** — `weekly_plans` for the selected Monday (`?week=YYYY-MM-DD`) plus that week's `activities` / `gym_sessions` and unresolved `flags`. Status changes (approve, edit → `edited`, done → `completed`) only happen on a tap. Manually added sessions start as `approved`. Sessions are edited in bottom sheets (`src/app/week/session-sheet.tsx`, `move-sheet.tsx`; rules in `src/lib/plan-edit.ts`): move to today or later, swap two of your own sessions (one upsert, so both move or neither), duplicate. Moving a proposal keeps it `proposed`; saving its edit form approves it as `edited`.
 - **Log Workout** — `?plan=<id>` prefills from the planned session and can mark it completed. Runs get `avg_pace` computed; gym rows get `garmin_confirmed` if a same-day Garmin strength activity exists.
 - **Goal** — one active goal at a time (enforced in app code). With no goals yet, a one-tap card creates the Padova Marathon goal from the brief. Periodization lives on the Season page (the old manual phase / build week / deload fields are no longer written).
 - **Season** — the approved season and the open proposal for the active goal, with done work since the season start. With no season yet, a starter draft for the goal (Padova 2027) can be loaded as a proposal.
