@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { PageShell } from "@/components/bottom-nav";
 import { PageHeader } from "@/components/page-header";
 import { btnDanger } from "@/components/ui";
@@ -13,11 +14,12 @@ import { LogForm } from "./log-form";
 export default async function LogPage({ searchParams }: PageProps<"/log">) {
   const params = await searchParams;
   const planId = typeof params.plan === "string" ? params.plan : null;
+  const editId = typeof params.edit === "string" ? params.edit : null;
   const dateParam = typeof params.date === "string" ? params.date : null;
 
   const supabase = await createClient();
 
-  const [planRes, activitiesRes] = await Promise.all([
+  const [planRes, activitiesRes, runRes] = await Promise.all([
     planId
       ? supabase.from("weekly_plans").select("*").eq("id", planId).maybeSingle()
       : Promise.resolve({ data: null }),
@@ -27,14 +29,18 @@ export default async function LogPage({ searchParams }: PageProps<"/log">) {
       .order("date", { ascending: false })
       .order("created_at", { ascending: false })
       .limit(15),
+    editId
+      ? supabase.from("activities").select("*").eq("id", editId).eq("type", "run").neq("source", "garmin").maybeSingle()
+      : Promise.resolve({ data: null }),
   ]);
 
-  const plan = planRes.data;
+  const run = runRes.data;
+  const plan = run ? null : planRes.data;
   // Gym sessions are logged set by set in the gym logger.
   if (plan && sessionKind(plan.session_type) === "gym") {
     redirect(`/gym?plan=${plan.id}${plan.template_id ? `&template=${plan.template_id}` : ""}`);
   }
-  const date = plan?.day ?? (isISODate(dateParam) ? dateParam : todayISO());
+  const date = run?.date ?? plan?.day ?? (isISODate(dateParam) ? dateParam : todayISO());
 
   const recent = (activitiesRes.data ?? []).map((a) => ({
     id: a.id,
@@ -44,19 +50,21 @@ export default async function LogPage({ searchParams }: PageProps<"/log">) {
         ? `🏃 ${formatNumber(a.distance_km)} km${a.avg_pace ? ` · ${a.avg_pace}/km` : ""}${a.rpe ? ` · RPE ${a.rpe}` : ""}`
         : `${a.type === "cardio" ? "⚡ HIIT" : "🏋️ Strength"} ${formatNumber(a.duration_min, 0)} min`,
     source: a.source,
+    editable: a.type === "run" && a.source !== "garmin",
   }));
 
   return (
     <PageShell active="/gym">
       <PageHeader
-        back={{ href: "/plan", label: "Plan" }}
-        title="Log a run"
-        sub="For runs without the watch. Garmin runs sync by themselves; gym sessions go in the Gym tab."
+        back={run ? { href: "/log", label: "Log a run" } : { href: "/plan", label: "Plan" }}
+        title={run ? "Edit run" : "Log a run"}
+        sub={run ? undefined : "For runs without the watch. Garmin runs sync by themselves; gym sessions go in the Gym tab."}
       />
 
       <LogForm
         // Re-mount when switching between planned sessions.
-        key={plan?.id ?? date}
+        key={run?.id ?? plan?.id ?? date}
+        run={run}
         date={date}
         plan={
           plan && {
@@ -85,7 +93,10 @@ export default async function LogPage({ searchParams }: PageProps<"/log">) {
                   </p>
                 </div>
                 {r.source !== "garmin" && (
+                  <div className="flex shrink-0 items-center gap-1">
+                  {r.editable && <Link href={`/log?edit=${r.id}`} className="px-2 py-2 text-xs text-emerald-400">Edit</Link>}
                   <DeleteButton id={r.id} label="Run" action={deleteActivity.bind(null, r.id)} className={btnDanger} />
+                  </div>
                 )}
               </li>
               </Undoable>

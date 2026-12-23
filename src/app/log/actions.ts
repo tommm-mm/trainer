@@ -14,6 +14,45 @@ import {
   type ActionState,
 } from "@/lib/form";
 
+function runFields(form: FormData) {
+  const distance = num(form, "distance_km", "Distance", { min: 0.1, max: 200 });
+  const duration = num(form, "duration_min", "Duration", { min: 1, max: 1440 });
+  if (distance === null || duration === null) {
+    throw new FormError("Distance and duration are required.");
+  }
+  return {
+    distance_km: distance,
+    duration_min: duration,
+    avg_pace: paceFromRun(distance, duration),
+    avg_hr: num(form, "avg_hr", "Avg HR", { min: 30, max: 250, int: true }),
+    max_hr: num(form, "max_hr", "Max HR", { min: 30, max: 250, int: true }),
+    elevation_m: num(form, "elevation_m", "Elevation", { min: 0, max: 10000 }),
+    rpe: num(form, "rpe", "RPE", { min: 1, max: 10, int: true }),
+  };
+}
+
+/** Corrects a run you logged by hand. Garmin runs stay as the watch recorded them. */
+export async function updateRun(id: string, _prev: ActionState, form: FormData): Promise<ActionState> {
+  try {
+    const date = requiredText(form, "date", "Date");
+    if (!isISODate(date)) throw new FormError("Invalid date.");
+    const supabase = await createClient();
+    const { data, error } = await supabase
+      .from("activities")
+      .update({ ...runFields(form), date })
+      .eq("id", id)
+      .eq("type", "run")
+      .neq("source", "garmin")
+      .select("id");
+    if (error) throw error;
+    if (!data?.length) throw new FormError("That run can't be edited.");
+  } catch (err) {
+    return toErrorState(err);
+  }
+  revalidatePath("/", "layout");
+  redirect("/log");
+}
+
 export async function logWorkout(
   _prev: ActionState,
   form: FormData,
@@ -27,23 +66,9 @@ export async function logWorkout(
 
     const supabase = await createClient();
 
-    const distance = num(form, "distance_km", "Distance", { min: 0.1, max: 200 });
-    const duration = num(form, "duration_min", "Duration", { min: 1, max: 1440 });
-    if (distance === null || duration === null) {
-      throw new FormError("Distance and duration are required.");
-    }
-    const { error } = await supabase.from("activities").insert({
-      date,
-      type: "run",
-      source: "manual",
-      distance_km: distance,
-      duration_min: duration,
-      avg_pace: paceFromRun(distance, duration),
-      avg_hr: num(form, "avg_hr", "Avg HR", { min: 30, max: 250, int: true }),
-      max_hr: num(form, "max_hr", "Max HR", { min: 30, max: 250, int: true }),
-      elevation_m: num(form, "elevation_m", "Elevation", { min: 0, max: 10000 }),
-      rpe: num(form, "rpe", "RPE", { min: 1, max: 10, int: true }),
-    });
+    const { error } = await supabase
+      .from("activities")
+      .insert({ ...runFields(form), date, type: "run", source: "manual" });
     if (error) throw error;
 
     if (planId && markDone) {

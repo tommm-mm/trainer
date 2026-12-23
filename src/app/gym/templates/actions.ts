@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import type { ExerciseInfo } from "@/lib/gym/workout";
 import { GYM_FOCUSES } from "@/lib/gym/templates";
 import { FormError, num, requiredText, text, toErrorState, type ActionState } from "@/lib/form";
 
@@ -116,11 +117,29 @@ export async function updateItem(_prev: ActionState, form: FormData): Promise<Ac
   return { error: null, ok: true };
 }
 
-export async function addItem(templateId: string, _prev: ActionState, form: FormData): Promise<ActionState> {
+/** Adds an exercise; `create` first adds one you made in the picker to your library. */
+export async function addItem(
+  templateId: string,
+  exerciseId: string,
+  block: "main" | "finisher",
+  create: ExerciseInfo | null,
+): Promise<ActionState> {
   try {
-    const exerciseId = requiredText(form, "exercise_id", "Exercise");
-    const block = text(form, "block") === "finisher" ? "finisher" : "main";
     const supabase = await createClient();
+    if (create) {
+      const { error } = await supabase.from("exercises").insert({
+        id: exerciseId,
+        name: create.name.trim(),
+        primary_muscles: create.primary_muscles,
+        secondary_muscles: create.secondary_muscles,
+        equipment: create.equipment,
+        mechanic: create.mechanic,
+        measure: create.measure,
+        weight_step_kg: create.weight_step_kg,
+      });
+      if (error?.code === "23505") throw new FormError(`You already have an exercise called ${create.name.trim()}.`);
+      if (error) throw error;
+    }
     const [{ data: items, error: listErr }, { data: ex, error: exErr }] = await Promise.all([
       supabase.from("template_exercises").select("id, position, block").eq("template_id", templateId).order("position"),
       supabase.from("exercises").select("mechanic").eq("id", exerciseId).single(),
@@ -157,24 +176,29 @@ export async function removeItem(id: string, templateId: string) {
   done(templateId);
 }
 
-export async function moveItem(id: string, templateId: string, dir: -1 | 1) {
-  const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("template_exercises")
-    .select("id, position")
-    .eq("template_id", templateId)
-    .order("position");
-  if (error) throw error;
-  const list = data ?? [];
-  const i = list.findIndex((x) => x.id === id);
-  const j = i + dir;
-  if (i < 0 || j < 0 || j >= list.length) return;
-  // Renumber 1..n with the two swapped (positions may have gaps).
-  [list[i], list[j]] = [list[j], list[i]];
-  for (const [k, item] of list.entries()) {
-    if (item.position === k + 1) continue;
-    const { error: upErr } = await supabase.from("template_exercises").update({ position: k + 1 }).eq("id", item.id);
-    if (upErr) throw upErr;
+/** Saves a new order (all the template's exercises) in one write: all rows or none. */
+export async function reorderItems(templateId: string, ids: string[]): Promise<ActionState> {
+  try {
+    const supabase = await createClient();
+    const { data, error } = await supabase
+      .from("template_exercises")
+      .select("id, user_id, template_id, exercise_id, sets")
+      .eq("template_id", templateId);
+    if (error) throw error;
+    const rows = new Map((data ?? []).map((r) => [r.id, r]));
+    if (ids.length !== rows.size || new Set(ids).size !== ids.length || ids.some((id) => !rows.has(id))) {
+      throw new FormError("This workout changed somewhere else. Reload and try again.");
+    }
+    if (ids.length > 0) {
+      // The other columns are only there because the upsert requires them.
+      const { error: upErr } = await supabase
+        .from("template_exercises")
+        .upsert(ids.map((id, i) => ({ ...rows.get(id)!, position: i + 1 })));
+      if (upErr) throw upErr;
+    }
+  } catch (err) {
+    return toErrorState(err);
   }
   done(templateId);
+  return { error: null, ok: true };
 }
