@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { getActiveGoal } from "@/lib/queries";
-import { isISODate, mondayOf } from "@/lib/dates";
+import { isISODate, mondayOf, todayISO } from "@/lib/dates";
+import { canSwap, moveError, statusAfterMove } from "@/lib/plan-edit";
 import {
   FormError,
   num,
@@ -52,6 +53,83 @@ export async function deletePlan(id: string) {
   revalidatePath("/", "layout");
 }
 
+/** The session as it is now: the server decides on this, not on what the screen showed. */
+async function getPlan(supabase: Awaited<ReturnType<typeof createClient>>, id: string) {
+  const { data, error } = await supabase.from("weekly_plans").select("*").eq("id", id).maybeSingle();
+  if (error) throw error;
+  if (!data) throw new FormError("That session no longer exists.");
+  return data;
+}
+
+export async function movePlan(id: string, day: string): Promise<ActionState> {
+  try {
+    if (!isISODate(day)) throw new FormError("Invalid day.");
+    const supabase = await createClient();
+    const plan = await getPlan(supabase, id);
+    const no = moveError(plan, day, todayISO());
+    if (no) throw new FormError(no);
+    const { error } = await supabase
+      .from("weekly_plans")
+      .update({ day, week_start_date: mondayOf(day), status: statusAfterMove(plan.status) })
+      .eq("id", id);
+    if (error) throw error;
+  } catch (err) {
+    return toErrorState(err);
+  }
+  revalidatePath("/", "layout");
+  return { error: null, ok: true };
+}
+
+export async function swapPlans(idA: string, idB: string): Promise<ActionState> {
+  try {
+    const supabase = await createClient();
+    const [a, b] = await Promise.all([getPlan(supabase, idA), getPlan(supabase, idB)]);
+    if (!canSwap(a, b, todayISO())) throw new FormError("These two sessions can't swap days.");
+    // One upsert = one statement: both move or neither does. Only the listed
+    // columns change (user_id and session_type are there because they're required).
+    const to = (p: typeof a, day: string) => ({
+      id: p.id,
+      user_id: p.user_id,
+      session_type: p.session_type,
+      day,
+      week_start_date: mondayOf(day),
+      status: "edited",
+    });
+    const { error } = await supabase.from("weekly_plans").upsert([to(a, b.day), to(b, a.day)]);
+    if (error) throw error;
+  } catch (err) {
+    return toErrorState(err);
+  }
+  revalidatePath("/", "layout");
+  return { error: null, ok: true };
+}
+
+export async function duplicatePlan(id: string, day: string): Promise<ActionState> {
+  try {
+    if (!isISODate(day)) throw new FormError("Invalid day.");
+    if (day < todayISO()) throw new FormError("Pick today or a later day.");
+    const supabase = await createClient();
+    const p = await getPlan(supabase, id);
+    const { error } = await supabase.from("weekly_plans").insert({
+      session_type: p.session_type,
+      target_distance_km: p.target_distance_km,
+      target_sets: p.target_sets,
+      template_id: p.template_id,
+      notes: p.notes,
+      goal_id: p.goal_id,
+      day,
+      week_start_date: mondayOf(day),
+      // You made the copy, so it's already approved.
+      status: "approved",
+    });
+    if (error) throw error;
+  } catch (err) {
+    return toErrorState(err);
+  }
+  revalidatePath("/", "layout");
+  return { error: null, ok: true };
+}
+
 function planFields(form: FormData) {
   return {
     session_type: requiredText(form, "session_type", "Session type"),
@@ -71,14 +149,21 @@ export async function updatePlan(
 ): Promise<ActionState> {
   try {
     const id = requiredText(form, "id", "Session");
+    const day = requiredText(form, "day", "Day");
+    if (!isISODate(day)) throw new FormError("Invalid day.");
     const fields = planFields(form);
-    // A completed session stays completed; anything else becomes "edited".
-    const status = form.get("status") === "completed" ? "completed" : "edited";
 
     const supabase = await createClient();
+    const plan = await getPlan(supabase, id);
+    if (day !== plan.day) {
+      const no = moveError(plan, day, todayISO());
+      if (no) throw new FormError(no);
+    }
+    // A completed session stays completed; anything else becomes "edited".
+    const status = plan.status === "completed" ? "completed" : "edited";
     const { error } = await supabase
       .from("weekly_plans")
-      .update({ ...fields, status })
+      .update({ ...fields, day, week_start_date: mondayOf(day), status })
       .eq("id", id);
     if (error) throw error;
   } catch (err) {

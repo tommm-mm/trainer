@@ -1,45 +1,21 @@
 "use client";
 
-import { useActionState, useState } from "react";
-import { btnPrimary, btnSecondary } from "@/components/ui";
-import { addPlan } from "./actions";
-import { SessionFields, type TemplateOption } from "./session-fields";
+import { useState } from "react";
+import type { PickerData } from "./day-picker";
+import { SessionSheet, type TemplateOption } from "./session-sheet";
 
-export function AddSession({ day, templates }: { day: string; templates: TemplateOption[] }) {
+export function AddSession({ day, templates, picker }: { day: string; templates: TemplateOption[]; picker: PickerData }) {
   const [open, setOpen] = useState(false);
-  const [state, action, pending] = useActionState(
-    async (prev: Parameters<typeof addPlan>[0], form: FormData) => {
-      const result = await addPlan(prev, form);
-      if (result.ok) setOpen(false);
-      return result;
-    },
-    { error: null },
-  );
-
-  if (!open) {
-    return (
+  return (
+    <>
       <button
+        type="button"
         onClick={() => setOpen(true)}
-        className="text-xs text-neutral-500 hover:text-neutral-300"
+        className="h-11 rounded-lg border border-dashed border-neutral-700 text-sm text-neutral-300"
       >
         + Add session
       </button>
-    );
-  }
-
-  return (
-    <form action={action} className="flex flex-col gap-2 rounded-lg bg-neutral-950/60 p-3">
-      <input type="hidden" name="day" value={day} />
-      <SessionFields templates={templates} />
-      {state.error && <p className="text-xs text-red-400">{state.error}</p>}
-      <div className="flex gap-2">
-        <button disabled={pending} className={btnPrimary}>
-          {pending ? "Adding…" : "Add"}
-        </button>
-        <button type="button" onClick={() => setOpen(false)} className={btnSecondary}>
-          Cancel
-        </button>
-      </div>
-    </form>
+      {open && <SessionSheet day={day} templates={templates} picker={picker} onClose={() => setOpen(false)} />}
+    </>
   );
 }

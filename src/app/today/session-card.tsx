@@ -3,6 +3,8 @@ import type { Tables } from "@/lib/database.types";
 import { formatNumber } from "@/lib/format";
 import { sessionLabel } from "@/lib/sessions";
 import type { TodayAction } from "@/lib/gym/today";
+import type { PickerData } from "../week/day-picker";
+import { MoveButton } from "../week/move-sheet";
 
 const cta = "flex h-12 flex-1 items-center justify-center rounded-full bg-emerald-500 text-[15px] font-semibold text-neutral-950";
 const ghost = "flex h-12 items-center justify-center rounded-full border border-neutral-700 px-5 text-[15px] text-neutral-100";
@@ -17,18 +19,22 @@ export function SessionCard({
   done,
   templateName,
   blockLine,
+  picker,
 }: {
   action: TodayAction;
   plan: Tables<"weekly_plans"> | null;
   done: Tables<"activities">[];
   templateName: Map<string, string>;
   blockLine: string | null;
+  picker: PickerData;
 }) {
   let title: string;
   let detail: string | null = null;
   let note: string | null = null;
   let buttons: React.ReactNode = null;
   let footer: string | null = null;
+
+  const move = plan && <MoveButton plan={plan} picker={picker} className={ghost} />;
 
   switch (action.kind) {
     case "resume":
@@ -45,11 +51,11 @@ export function SessionCard({
         buttons = (
           <>
             <Link href={href} className={cta}>Start workout</Link>
-            <Link href="/plan" className={ghost}>Move</Link>
+            {move}
           </>
         );
       } else {
-        buttons = <Link href="/plan" className={ghost}>Move</Link>;
+        buttons = move;
         if (action.planKind === "run") footer = "Ticks itself when Garmin syncs the run.";
       }
       break;
