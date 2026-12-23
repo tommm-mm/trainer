@@ -52,7 +52,9 @@ export default async function TodayPage() {
   const proposals = changes + proposedSessions;
   const tripsProposed = w.trips.filter((t) => t.status === "proposed");
   const travelToday = w.travel.get(today);
-  const needs = (proposals > 0 ? 1 : 0) + (tripsProposed.length > 0 ? 1 : 0) + flags.length + (nextFeedback ? 1 : 0) + (w.showQuickCheckin ? 1 : 0);
+  // A session of today waiting for feedback already asks about the calves.
+  const askLegs = w.showQuickCheckin && !pendingFeedback.some((a) => a.date === today);
+  const needs = (proposals > 0 ? 1 : 0) + (tripsProposed.length > 0 ? 1 : 0) + flags.length + (nextFeedback ? 1 : 0) + (askLegs ? 1 : 0);
   const blockLine = seasonWeek
     ? `${seasonWeek.block.name} · week ${seasonWeek.weekInBlock}/${seasonWeek.block.weeks.length}${seasonWeek.week.is_deload ? " · lighter" : ""}`
     : null;
@@ -191,7 +193,7 @@ export default async function TodayPage() {
             </NeedCard>
           )}
 
-          {w.showQuickCheckin && (
+          {askLegs && (
             <NeedCard
               title="How are your legs today?"
               sub={`10-second check-in · ${w.daysSinceCheckin === null ? "none yet" : w.daysSinceCheckin === 1 ? "last one yesterday" : `last one ${w.daysSinceCheckin} days ago`}`}

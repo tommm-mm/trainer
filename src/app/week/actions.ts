@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { niggleField, saveSessionLegs } from "@/app/checkin/legs";
 import { getActiveGoal } from "@/lib/queries";
 import { isISODate, mondayOf, todayISO } from "@/lib/dates";
 import { canSwap, moveError, statusAfterMove } from "@/lib/plan-edit";
@@ -222,11 +223,19 @@ export async function saveFeedback(
     const rpe = num(form, "rpe", "RPE", { min: 1, max: 10, int: true });
     const notes = text(form, "notes");
     const pain = form.get("pain") === "on";
-    if (feeling === null && rpe === null && !notes && !pain) {
+    const calf = num(form, "calf_score", "Calves", { min: 0, max: 3, int: true });
+    const niggle = niggleField(form);
+    if (feeling === null && rpe === null && !notes && !pain && calf === null && niggle === null) {
       throw new FormError("Add at least a score or a note, or tap Skip.");
     }
 
     const supabase = await createClient();
+    // Calves go to the check-in of the session's day (feedback often comes a day
+    // later). Saved first: once feedback_at is set, the card is gone.
+    const { data: session, error: findErr } = await supabase.from("activities").select("date").eq("id", id).single();
+    if (findErr) throw findErr;
+    await saveSessionLegs(supabase, session.date, calf, niggle);
+
     const { data: activity, error } = await supabase
       .from("activities")
       .update({
