@@ -5,17 +5,22 @@ import { btnSmall } from "@/components/ui";
 import { addDays, formatDay, mondayOf, weekDays } from "@/lib/dates";
 import { formatNumber } from "@/lib/format";
 import { readinessScore } from "@/lib/readiness";
-import { TRAVEL_LABEL } from "@/lib/week-checks";
+import { isQuality, TRAVEL_LABEL } from "@/lib/week-checks";
 import { createClient } from "@/lib/supabase/server";
 import { resolveFlag } from "../week/actions";
 import { SyncButton } from "../week/sync-button";
 import { FeedbackCard } from "../week/feedback-card";
 import { QuickCheckin } from "../week/quick-checkin";
 import { dayState, loadWeek, type WeekData } from "../week/load";
-import { ReadinessCard, type TrendPoint } from "../today/readiness-card";
-import { LastSessionCard, WeekRingsCard, type Ring } from "../today/more-cards";
+import { CallCard } from "../today/call-card";
+import { Dials } from "../today/dials";
+import { BAND_LOOK } from "@/components/dial";
+import { DaySessions } from "@/components/day-sessions";
+import { dayLoad, dayTotal } from "@/lib/day-load";
+import { sessionKind } from "@/lib/sessions";
+import { todayCall } from "@/lib/today-call";
+import { LastSessionCard, WeekCard, type WeekBar } from "../today/more-cards";
 import { InlineButton, NeedCard, ProposedSessions, type ProposedWeek } from "../today/needs-you";
-import { SessionCard } from "../today/session-card";
 import { approveTrip } from "../plan/travel-actions";
 
 // Today: am I ready, what do I do, what needs me. The week lives on Plan.
@@ -32,11 +37,20 @@ export default async function TodayPage() {
       .order("created_at", { ascending: false })
       .limit(3),
   ]);
-  const { today, plans, activities, templateName, seasonWeek, inbox, flags, pendingFeedback, nextFeedback } = w;
+  const { today, plans, templateName, seasonWeek, weekLoad, inbox, flags, pendingFeedback, nextFeedback } = w;
 
   const todayPlans = plans.filter((p) => p.day === today && p.status !== "proposed");
   const plan = w.action?.kind === "plan" ? (plans.find((p) => p.id === (w.action as { planId: string }).planId) ?? null) : null;
-  const doneToday = activities.filter((a) => a.date === today && a.type !== "other");
+  const todaySessions = weekLoad?.sessions.filter((s) => s.date === today && s.type !== "other") ?? [];
+  const load = weekLoad ? dayLoad(today, plans, weekLoad.sessions, weekLoad.athlete.calibration) : null;
+  const readiness = readinessScore(w.wellness, today);
+  const call = todayCall({
+    readiness,
+    action: w.action,
+    hard: !!plan && (isQuality(plan) || plan.session_type === "long_run"),
+    kind: plan ? sessionKind(plan.session_type) : null,
+    finished: todaySessions.length > 0 && todayPlans.every((p) => p.status === "completed"),
+  });
   // Proposed sessions of this week and next (the coach plans ahead).
   const proposedWeeks: ProposedWeek[] = w.picker.weeks
     .map((monday, i) => ({
@@ -60,16 +74,16 @@ export default async function TodayPage() {
     : null;
 
   return (
-    <PageShell active="/">
-      <header className="mb-4 flex items-center justify-between">
-        <div>
-          <p className="text-xs uppercase tracking-wider text-neutral-400">{formatDay(today)}</p>
+    <PageShell active="/" tint={BAND_LOOK[readiness?.band ?? "unknown"].tint}>
+      <header className="mb-4 flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <p className="truncate text-[13px] text-neutral-300">{[formatDay(today), blockLine].filter(Boolean).join(" · ")}</p>
           <h1 className="text-3xl font-bold tracking-tight">Today</h1>
         </div>
         <Link
           href="/settings"
           aria-label="Settings"
-          className="flex h-11 w-11 items-center justify-center rounded-full bg-neutral-900 text-neutral-300"
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-neutral-900 text-neutral-300"
         >
           <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
             <circle cx="12" cy="12" r="3" />
@@ -96,27 +110,33 @@ export default async function TodayPage() {
         <p className="mb-4 rounded-lg bg-red-500/10 p-3 text-sm text-red-300">Couldn&apos;t load data: {w.loadError.message}</p>
       )}
 
-      <ReadinessCard r={readinessScore(w.wellness, today)} trend={trend(w)} signals={w.recovery?.signals ?? []} />
+      <Dials r={readiness} load={load} />
 
-      {w.action && (
-        <SessionCard
-          action={w.action}
-          plan={plan}
-          done={doneToday}
-          templateName={templateName}
-          blockLine={blockLine}
-          picker={w.picker}
-        />
-      )}
+      <CallCard
+        call={call}
+        action={w.action}
+        plan={plan}
+        picker={w.picker}
+        stale={!!readiness && readiness.date !== today}
+        signals={w.recovery?.signals ?? []}
+      />
       {travelToday && (
-        <p className="-mt-2 mb-4 rounded-xl bg-sky-500/10 px-3 py-2 text-sm text-sky-200">
+        <p className="mb-4 rounded-xl bg-sky-500/10 px-3 py-2 text-sm text-sky-200">
           ✈ Travel · {TRAVEL_LABEL[travelToday.kind].toLowerCase()} today{travelToday.note ? ` · ${travelToday.note}` : ""}
         </p>
       )}
-      {todayPlans.length > 1 && (
-        <p className="-mt-2 mb-4 px-1 text-xs text-neutral-400">
-          Also today: {todayPlans.filter((p) => p.id !== plan?.id).map((p) => p.session_type.replace(/_/g, " ")).join(", ")}
-        </p>
+      {(todayPlans.length > 0 || todaySessions.length > 0) && (
+        <section className="mb-5">
+          <h2 className="mb-2 flex items-baseline justify-between text-base font-semibold">
+            Your day
+            {load && load.left > 0 && (
+              <span className="text-[13px] font-normal text-neutral-400">
+                {load.done} of ~{dayTotal(load)} load
+              </span>
+            )}
+          </h2>
+          <DaySessions plans={todayPlans} sessions={todaySessions} calibration={weekLoad?.athlete.calibration ?? null} templateName={templateName} />
+        </section>
       )}
 
       {needs > 0 && (
@@ -206,9 +226,9 @@ export default async function TodayPage() {
 
       <LastSessionCard sessions={lastRes.data ?? []} />
 
-      <WeekRingsCard title={`This week · ${formatDay(w.monday)} – ${formatDay(addDays(w.monday, 6))}`} rings={rings(w)}>
+      <WeekCard title={`This week · ${formatDay(w.monday)} – ${formatDay(addDays(w.monday, 6))}`} bars={weekBars(w)}>
         <WeekStrip w={w} />
-      </WeekRingsCard>
+      </WeekCard>
     </PageShell>
   );
 }
@@ -241,24 +261,8 @@ function WeekStrip({ w }: { w: WeekData }) {
   );
 }
 
-/** Last 30 days of wellness for the readiness trends (oldest first, one point per day). */
-function trend(w: WeekData): TrendPoint[] {
-  const by = new Map(w.wellness.map((d) => [d.date, d]));
-  return Array.from({ length: 30 }, (_, i) => {
-    const date = addDays(w.today, i - 29);
-    const d = by.get(date);
-    return {
-      date,
-      hrv: d?.hrv ?? null,
-      rhr: d?.resting_hr ?? null,
-      sleepH: d?.sleep_s != null ? d.sleep_s / 3600 : null,
-      form: d?.ctl != null && d?.atl != null ? d.ctl - d.atl : null,
-    };
-  });
-}
-
 /** Run km, gym sessions and sessions done vs this week's targets. */
-function rings(w: WeekData): Ring[] {
+function weekBars(w: WeekData): WeekBar[] {
   const planned = w.plans.filter((p) => p.status !== "proposed");
   const kmTarget = Number(w.seasonWeek?.week.run_km ?? w.plannedKm);
   const done = weekDays(w.monday).filter((d) => dayState(w, d) === "done").length;

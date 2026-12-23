@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 :root {
-  --background: #0a0a0a;
+  --background: #0f161a;
   --foreground: #ededed;
   color-scheme: dark;
 }
@@ -11,9 +11,25 @@
   --color-foreground: var(--foreground);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+  /* A cool slate instead of pure grey: every screen uses these neutrals. */
+  --color-neutral-950: #0f161a;
+  --color-neutral-900: #182126;
+  --color-neutral-800: #2a363c;
+  --color-neutral-700: #3f4e56;
+  --color-neutral-600: #6b7a82;
+  --color-neutral-500: #8a979e;
+  --color-neutral-400: #a3afb5;
+  --color-neutral-300: #c9d2d6;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
+}
+
+/* Big numbers: narrow, sporty, digits of equal width. */
+@utility font-num {
+  font-family: var(--font-barlow), var(--font-geist-sans), sans-serif;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
