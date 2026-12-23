@@ -61,7 +61,7 @@ export function SeasonChart({
       <svg viewBox={`0 0 ${W} ${H}`} className="block w-full" role="img" aria-label="Planned and done kilometres per week">
         {ticks.map((t) => (
           <g key={t}>
-            <line x1={PAD_L} x2={W - PAD_R} y1={y(t)} y2={y(t)} stroke="#262626" />
+            <line x1={PAD_L} x2={W - PAD_R} y1={y(t)} y2={y(t)} stroke="#2a363c" />
             <text x={PAD_L - 5} y={y(t) + 3} fontSize="9" fill="#737373" textAnchor="end">
               {t}
             </text>

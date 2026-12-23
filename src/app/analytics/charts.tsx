@@ -30,7 +30,7 @@ export type Threshold = { y: number; status: ZoneStatus; label: string };
 type Row = Record<string, string | number | null>;
 
 const HEIGHT = 200;
-const SURFACE = "#171717";
+const SURFACE = "#182126";
 
 const axisProps = {
   tick: { fill: COLORS.axis, fontSize: 11 },

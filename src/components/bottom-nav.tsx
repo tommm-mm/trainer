@@ -41,13 +41,17 @@ export function BottomNav({ active }: { active: string }) {
 
 export function PageShell({
   active,
+  tint,
   children,
 }: {
   active: string;
+  /** A colour that fades out behind the top of the screen. */
+  tint?: string;
   children: React.ReactNode;
 }) {
   return (
     <>
+      {tint && <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-96" style={{ background: `linear-gradient(${tint}, transparent)` }} />}
       <main className="mx-auto w-full max-w-md flex-1 px-4 pb-28 pt-6">
         {children}
       </main>

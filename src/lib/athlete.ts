@@ -13,6 +13,7 @@ import {
   weeklyLoads,
   type ActivityInput,
   type HrAnchors,
+  type SessionLoad,
   type WeekLoad,
 } from "@/lib/metrics";
 import { weeklyZones, type ZoneWeek } from "@/lib/zones";
@@ -250,8 +251,8 @@ export async function loadWeeks(
   athlete: Athlete,
   weeks: string[],
   today: string,
-): Promise<{ loads: Map<string, WeekLoad>; zones: Map<string, ZoneWeek> }> {
-  if (!weeks.length) return { loads: new Map(), zones: new Map() };
+): Promise<{ loads: Map<string, WeekLoad>; zones: Map<string, ZoneWeek>; sessions: SessionLoad[] }> {
+  if (!weeks.length) return { loads: new Map(), zones: new Map(), sessions: [] };
   const first = weeks[0];
   const last = addDays(weeks.at(-1)!, 6);
   const to = last < today ? last : today;
@@ -265,10 +266,13 @@ export async function loadWeeks(
       .gte("date", first)
       .lte("date", to),
   ]);
-  const loads = weeklyLoads(sessionLoads(inputs, athlete.anchors), weeks);
+  const all = sessionLoads(inputs, athlete.anchors);
+  const loads = weeklyLoads(all, weeks);
   const zones = weeklyZones(zoned.data ?? [], athlete.anchors, weeks, mondayOf);
   return {
     loads: new Map(loads.map((w) => [w.week, w])),
     zones: new Map(zones.map((w) => [w.week, w])),
+    // Each session of those weeks, for the day-by-day view.
+    sessions: all.filter((s) => s.date >= first && s.date <= last),
   };
 }

@@ -62,11 +62,10 @@ export function LastSessionCard({ sessions }: { sessions: Activity[] }) {
   );
 }
 
-export type Ring = { label: string; done: number; target: number; text: string; color: string };
+export type WeekBar = { label: string; done: number; target: number; text: string; color: string };
 
-/** This week as three rings; tap for the day-by-day dots (children) and a link to Plan. */
-export function WeekRingsCard({ title, rings, children }: { title: string; rings: Ring[]; children: React.ReactNode }) {
-  const C = 2 * Math.PI * 32;
+/** This week as three bars; tap for the day-by-day dots (children) and a link to Plan. */
+export function WeekCard({ title, bars, children }: { title: string; bars: WeekBar[]; children: React.ReactNode }) {
   return (
     <details className="group mb-4 rounded-2xl bg-neutral-900 p-5">
       <summary className="flex cursor-pointer list-none flex-col gap-4">
@@ -74,21 +73,16 @@ export function WeekRingsCard({ title, rings, children }: { title: string; rings
           <span>{title}</span>
           <span aria-hidden className="group-open:rotate-180">▾</span>
         </span>
-        <span className="grid grid-cols-3 gap-2 text-center">
-          {rings.map((r) => (
-            <span key={r.label} className="flex flex-col items-center gap-1.5">
-              <span className="relative h-[76px] w-[76px]">
-                <svg aria-hidden viewBox="0 0 76 76" className="h-[76px] w-[76px]">
-                  <circle cx="38" cy="38" r="32" fill="none" stroke="#262626" strokeWidth="7" />
-                  <circle
-                    cx="38" cy="38" r="32" fill="none" stroke={r.color} strokeWidth="7" strokeLinecap="round"
-                    strokeDasharray={C} strokeDashoffset={C * (1 - (r.target > 0 ? Math.min(1, r.done / r.target) : 0))}
-                    transform="rotate(-90 38 38)"
-                  />
-                </svg>
-                <span className="absolute inset-0 flex items-center justify-center text-sm font-bold tabular-nums">{r.text}</span>
+        <span className="flex flex-col gap-3">
+          {bars.map((r) => (
+            <span key={r.label} className="flex flex-col gap-1.5">
+              <span className="flex items-baseline justify-between text-sm">
+                <span className="text-neutral-300">{r.label}</span>
+                <span className="font-num text-lg leading-none">{r.text}</span>
               </span>
-              <span className="text-xs text-neutral-300">{r.label}</span>
+              <span className="h-1.5 overflow-hidden rounded-full bg-neutral-800">
+                <span className="block h-full rounded-full" style={{ width: `${r.target > 0 ? Math.min(100, (r.done / r.target) * 100) : 0}%`, background: r.color }} />
+              </span>
             </span>
           ))}
         </span>
