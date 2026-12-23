@@ -2,10 +2,11 @@
 
 import { startTransition, useActionState, useState } from "react";
 import { btnPrimary, btnSecondary, inputCls, labelCls } from "@/components/ui";
+import { CalfNiggleFields } from "@/components/calf-niggle";
 import { InlineButton } from "../today/needs-you";
 import { saveFeedback, skipFeedback } from "./actions";
 
-/** Post-workout check: how a synced Garmin session went, in two taps. */
+/** Post-workout check: how a synced Garmin session went, and how your calves are, in a few taps. */
 export function FeedbackCard({ activityId }: { activityId: string }) {
   const [state, action, pending] = useActionState(saveFeedback, { error: null });
 
@@ -22,6 +23,7 @@ export function FeedbackCard({ activityId }: { activityId: string }) {
       <input type="hidden" name="activity_id" value={activityId} />
       <Scale name="feeling_score" label="Feeling" low="awful" high="great" />
       <Scale name="rpe" label="Effort (RPE)" low="very easy" high="max" />
+      <CalfNiggleFields calf={null} niggle={null} compact />
       <label className={labelCls}>
         Notes (optional)
         <textarea name="notes" rows={2} placeholder="Legs heavy after km 8, HR high for the pace…" className={inputCls} />

@@ -36,3 +36,21 @@ export function niggleFlag(calf: number | null, niggle: string | null, notes?: s
   if (parts.length === 0) return null;
   return [parts.join(" · "), notes?.trim()].filter(Boolean).join(". ");
 }
+
+export type Legs = { calf_score: number | null; niggle: string | null; notes: string | null };
+
+/**
+ * Adds a session's answer to that day's check-in: the worst calf score of the
+ * day stays, an unanswered question changes nothing, and a second niggle area
+ * keeps the first one in the notes (the check-in has room for one).
+ */
+export function mergeLegs(day: Legs | null, calf: number | null, niggle: string | null): Legs {
+  const old = day ?? { calf_score: null, niggle: null, notes: null };
+  const scores = [old.calf_score, calf].filter((v): v is number => v !== null);
+  const moved = niggle && old.niggle && old.niggle !== niggle ? NIGGLES.find((n) => n.value === old.niggle)?.label : null;
+  return {
+    calf_score: scores.length ? Math.max(...scores) : null,
+    niggle: niggle ?? old.niggle,
+    notes: moved ? [old.notes, `Also: ${moved}`].filter(Boolean).join(". ") : old.notes,
+  };
+}

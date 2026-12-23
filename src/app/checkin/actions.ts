@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { isISODate, todayISO } from "@/lib/dates";
-import { isNiggle, niggleFlag } from "@/lib/checkin";
+import { niggleField, syncNiggleFlag } from "./legs";
 import {
   FormError,
   num,
@@ -79,46 +79,6 @@ export async function saveCheckin(
   }
   revalidatePath("/", "layout");
   return { error: null, ok: true };
-}
-
-function niggleField(form: FormData): string | null {
-  const v = text(form, "niggle");
-  if (v && !isNiggle(v)) throw new FormError("Unknown niggle area.");
-  return v;
-}
-
-type DB = Awaited<ReturnType<typeof createClient>>;
-
-/**
- * Keeps that day's `niggle` flag in line with the check-in: opened (or
- * updated) when calves ≥ 2 or a niggle is set, removed when you correct it
- * to nothing. Resolved flags are never touched.
- */
-async function syncNiggleFlag(
-  supabase: DB,
-  date: string,
-  calf: number | null,
-  niggle: string | null,
-  notes: string | null,
-) {
-  const description = niggleFlag(calf, niggle, notes);
-  const { data: open, error } = await supabase
-    .from("flags")
-    .select("id")
-    .eq("date", date)
-    .eq("type", "niggle")
-    .eq("resolved", false)
-    .limit(1)
-    .maybeSingle();
-  if (error) throw error;
-  const res = description
-    ? open
-      ? await supabase.from("flags").update({ description }).eq("id", open.id)
-      : await supabase.from("flags").insert({ date, type: "niggle", description })
-    : open
-      ? await supabase.from("flags").delete().eq("id", open.id)
-      : { error: null };
-  if (res.error) throw res.error;
 }
 
 /** The Week View's 10-second check-in: calves and a niggle for today. */
