@@ -18,12 +18,14 @@ import { AddSession } from "../week/add-session";
 import type { PickerData } from "../week/day-picker";
 import { RunDetailView } from "@/components/run-detail";
 
-import { dayState, loadWeek, type DayState } from "../week/load";
+import { dayState, loadWeek } from "../week/load";
 import { TravelCard } from "./travel-card";
+import { WeekDays } from "./week-days";
+import { LinkPulse, SubmitButton } from "@/components/pending";
 import { sessionKind, sessionLabel } from "@/lib/sessions";
 
 export default async function PlanPage({ searchParams }: PageProps<"/plan">) {
-  const { week, day: dayParam } = await searchParams;
+  const { week } = await searchParams;
   const w = await loadWeek(week);
   const {
     today, monday, sunday, isCurrentWeek, plans, activities, workouts, templates, templateName,
@@ -31,11 +33,9 @@ export default async function PlanPage({ searchParams }: PageProps<"/plan">) {
     weekMuscles, syncWarning, lastSyncError, picker,
   } = w;
   const days = weekDays(monday);
-  // The open day: ?day= when it's in this week, else today (this week) or Monday.
-  const day = typeof dayParam === "string" && days.includes(dayParam) ? dayParam : isCurrentWeek ? today : monday;
   const weekNo = isoWeek(monday);
   const block = seasonWeek?.block;
-  const href = (wk: string, d?: string) => `/plan?week=${wk}${d ? `&day=${d}` : ""}`;
+  const href = (wk: string) => `/plan?week=${wk}`;
 
   return (
     <PageShell active="/plan">
@@ -51,10 +51,10 @@ export default async function PlanPage({ searchParams }: PageProps<"/plan">) {
             </Link>
           )}
           <Link href={href(addDays(monday, -7))} aria-label="Previous week" className="flex h-11 w-11 items-center justify-center rounded-full bg-neutral-900 text-lg">
-            ‹
+            <LinkPulse>‹</LinkPulse>
           </Link>
           <Link href={href(addDays(monday, 7))} aria-label="Next week" className="flex h-11 w-11 items-center justify-center rounded-full bg-neutral-900 text-lg">
-            ›
+            <LinkPulse>›</LinkPulse>
           </Link>
         </div>
       </header>
@@ -102,56 +102,39 @@ export default async function PlanPage({ searchParams }: PageProps<"/plan">) {
         </p>
       )}
 
-      <nav aria-label="Days" className="mb-2 grid grid-cols-7 gap-1 rounded-2xl bg-neutral-900 p-2">
-        {days.map((d, i) => {
-          const state = dayState(w, d);
-          const label = shortLabel(plans.filter((p) => p.day === d), activities.filter((a) => a.date === d), workouts.some((x) => x.date === d));
-          return (
-            <Link
-              key={d}
-              href={href(monday, d)}
-              scroll={false}
-              aria-current={d === day ? "date" : undefined}
-              className={`flex flex-col items-center gap-1 rounded-xl py-2 ${d === day ? "bg-neutral-800" : ""} ${d === today ? "ring-1 ring-emerald-400" : ""}`}
-            >
-              <span className="text-[11px] text-neutral-400">{"MTWTFSS"[i]}</span>
-              <span className="text-[15px] font-semibold tabular-nums">{Number(d.slice(8))}</span>
-              <span className={`rounded-full ${DOT[state]}`} />
-              <span className="w-full truncate px-0.5 text-center text-[10px] text-neutral-300">
-                {w.travel.has(d) && <span aria-label={TRAVEL_LABEL[w.travel.get(d)!.kind]}>✈ </span>}
-                {label}
-              </span>
-            </Link>
-          );
-        })}
-      </nav>
-      <p className="mb-4 flex flex-wrap gap-x-3 gap-y-1 px-1 text-[11px] text-neutral-400">
-        {LEGEND.map(([state, text]) => (
-          <span key={state} className="flex items-center gap-1.5">
-            <span className={`rounded-full ${DOT[state]}`} />
-            {text}
-          </span>
+      <WeekDays
+        days={days.map((d) => ({
+          day: d,
+          state: dayState(w, d),
+          label: shortLabel(plans.filter((p) => p.day === d), activities.filter((a) => a.date === d), workouts.some((x) => x.date === d)),
+          travel: w.travel.has(d) ? TRAVEL_LABEL[w.travel.get(d)!.kind] : null,
+        }))}
+        today={today}
+        fallback={isCurrentWeek ? today : monday}
+        prev={href(addDays(monday, -7))}
+        next={href(addDays(monday, 7))}
+      >
+        {days.map((d) => (
+          <div key={d} className="mb-4">
+            {w.travel.has(d) && (
+              <p className="mb-2 rounded-xl bg-sky-500/10 px-3 py-2 text-sm text-sky-200">
+                ✈ {TRAVEL_LABEL[w.travel.get(d)!.kind]}
+                {w.travel.get(d)!.note ? ` · ${w.travel.get(d)!.note}` : ""}
+              </p>
+            )}
+            <DayCard
+              day={d}
+              isToday={d === today}
+              plans={plans.filter((p) => p.day === d)}
+              activities={activities.filter((a) => a.date === d)}
+              workouts={workouts.filter((x) => x.date === d)}
+              templates={templates}
+              templateName={templateName}
+              picker={picker}
+            />
+          </div>
         ))}
-      </p>
-
-      {w.travel.has(day) && (
-        <p className="mb-2 rounded-xl bg-sky-500/10 px-3 py-2 text-sm text-sky-200">
-          ✈ {TRAVEL_LABEL[w.travel.get(day)!.kind]}
-          {w.travel.get(day)!.note ? ` · ${w.travel.get(day)!.note}` : ""}
-        </p>
-      )}
-      <ol className="mb-4">
-        <DayCard
-          day={day}
-          isToday={day === today}
-          plans={plans.filter((p) => p.day === day)}
-          activities={activities.filter((a) => a.date === day)}
-          workouts={workouts.filter((x) => x.date === day)}
-          templates={templates}
-          templateName={templateName}
-          picker={picker}
-        />
-      </ol>
+      </WeekDays>
 
       <section className="mb-4 flex flex-col gap-3 rounded-2xl bg-neutral-900 p-4">
         <p className="flex justify-between text-[11px] uppercase tracking-wider text-neutral-400">
@@ -212,28 +195,12 @@ export default async function PlanPage({ searchParams }: PageProps<"/plan">) {
             {proposedCount} session{proposedCount === 1 ? "" : "s"} proposed by your PT
             {checks.some((c) => c.severity === "red") && <span className="text-red-600"> · red check</span>}
           </span>
-          <button className="h-10 rounded-full bg-emerald-500 px-4 text-sm font-semibold text-neutral-950">Approve all</button>
+          <SubmitButton className="h-10 rounded-full bg-emerald-500 px-4 text-sm font-semibold text-neutral-950">Approve all</SubmitButton>
         </form>
       )}
     </PageShell>
   );
 }
-
-const DOT: Record<DayState, string> = {
-  done: "h-2.5 w-2.5 bg-emerald-400",
-  changed: "h-2.5 w-2.5 bg-amber-400",
-  proposed: "h-2.5 w-2.5 border-2 border-dashed border-emerald-500",
-  planned: "h-2.5 w-2.5 border-2 border-neutral-500",
-  missed: "h-2.5 w-2.5 bg-red-400",
-  rest: "h-2.5 w-2.5",
-};
-const LEGEND: [DayState, string][] = [
-  ["done", "done"],
-  ["planned", "planned"],
-  ["changed", "changed"],
-  ["proposed", "proposed"],
-  ["missed", "missed"],
-];
 
 /** One word under each day: what's planned (or what was done). */
 function shortLabel(plans: Tables<"weekly_plans">[], acts: Tables<"activities">[], gym: boolean): string {
@@ -288,7 +255,7 @@ function DayCard({
   const hasLogs = runs.length > 0 || garminGym.length > 0 || workouts.length > 0;
 
   return (
-    <li className="list-none rounded-2xl bg-neutral-900 p-4">
+    <section className="rounded-2xl bg-neutral-900 p-4">
       <div className="mb-2 flex items-center justify-between">
         <h2 className={`text-base font-semibold ${isToday ? "text-emerald-400" : ""}`}>
           {formatDay(day)}
@@ -354,7 +321,7 @@ function DayCard({
 
         <AddSession key={day} day={day} templates={templates} picker={picker} />
       </div>
-    </li>
+    </section>
   );
 }
 

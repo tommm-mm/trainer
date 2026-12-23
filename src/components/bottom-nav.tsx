@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { LinkPulse } from "./pending";
 import { LiveRefresh } from "./live-refresh";
 import { ServiceWorkerRegister } from "./sw-register";
 
@@ -21,12 +22,14 @@ export function BottomNav({ active }: { active: string }) {
             <li key={tab.href} className="flex-1">
               <Link
                 href={tab.href}
-                className={`flex flex-col items-center gap-1 py-2.5 text-[11px] ${on ? "font-semibold text-emerald-400" : "text-neutral-400"}`}
+                className={`flex justify-center py-2.5 text-[11px] ${on ? "font-semibold text-emerald-400" : "text-neutral-400"}`}
               >
+                <LinkPulse className="flex flex-col items-center gap-1">
                 <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={on ? 2 : 1.8} strokeLinecap="round" strokeLinejoin="round">
                   {tab.icon}
                 </svg>
                 {tab.label}
+                </LinkPulse>
               </Link>
             </li>
           );

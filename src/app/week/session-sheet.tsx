@@ -7,6 +7,7 @@ import { formatDay, mondayOf } from "@/lib/dates";
 import { SESSION_TYPES, sessionKind, sessionLabel } from "@/lib/sessions";
 import { fieldsFor, slotLabel, stepValue } from "@/lib/plan-edit";
 import { btnDanger, inputCls, labelCls } from "@/components/ui";
+import { useUndo } from "@/components/undo";
 import { Sheet } from "@/components/sheet";
 import { addPlan, deletePlan, updatePlan } from "./actions";
 import { DayPicker, type PickerData } from "./day-picker";
@@ -30,6 +31,7 @@ export function SessionSheet({ plan, day: startDay, templates, picker, onDuplica
   onClose: () => void;
 }) {
   const router = useRouter();
+  const { hidden, remove } = useUndo();
   const [type, setType] = useState(plan?.session_type ?? "easy_run");
   const [day, setDay] = useState(startDay);
   const [km, setKm] = useState(plan?.target_distance_km != null ? String(plan.target_distance_km) : "");
@@ -44,7 +46,7 @@ export function SessionSheet({ plan, day: startDay, templates, picker, onDuplica
   // The coach names sessions freely ("fartlek"): keep that name as a choice.
   const custom = plan && !SESSION_TYPES.some((s) => s.value === plan.session_type) ? plan.session_type : null;
   const done = plan?.status === "completed";
-  const there = picker.slots.filter((s) => s.day === day && s.id !== plan?.id);
+  const there = picker.slots.filter((s) => s.day === day && s.id !== plan?.id && !hidden.has(s.id));
 
   const save = () =>
     start(async () => {
@@ -152,15 +154,8 @@ export function SessionSheet({ plan, day: startDay, templates, picker, onDuplica
             disabled={pending}
             className={`${btnDanger} h-11 px-3`}
             onClick={() => {
-              if (!confirm("Delete this session?")) return;
-              start(async () => {
-                try {
-                  await deletePlan(plan.id);
-                  onClose();
-                } catch {
-                  setError("Couldn't delete the session. Try again.");
-                }
-              });
+              onClose();
+              remove({ id: plan.id, label: sessionLabel(plan.session_type), commit: () => deletePlan(plan.id) });
             }}
           >
             Delete

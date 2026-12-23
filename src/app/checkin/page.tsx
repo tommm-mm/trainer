@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { PageShell } from "@/components/bottom-nav";
 import { PageHeader } from "@/components/page-header";
+import { ConfirmForm } from "@/app/gym/templates/forms";
 import { btnDanger } from "@/components/ui";
 import { createClient } from "@/lib/supabase/server";
 import { getActiveGoal } from "@/lib/queries";
@@ -122,9 +123,9 @@ export default async function CheckinPage({ searchParams }: PageProps<"/checkin"
                   >
                     Edit
                   </Link>
-                  <form action={deleteCheckinDay.bind(null, h.date)}>
+                  <ConfirmForm action={deleteCheckinDay.bind(null, h.date)} message={`Delete the check-in of ${formatDay(h.date)}?`}>
                     <button className={btnDanger}>Delete</button>
-                  </form>
+                  </ConfirmForm>
                 </div>
               </li>
             ))}

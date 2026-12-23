@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useOptimistic, useState, useTransition } from "react";
 import type { Tables } from "@/lib/database.types";
 import { sessionKind, sessionLabel } from "@/lib/sessions";
 import { formatNumber } from "@/lib/format";
 import { StatusChip } from "@/components/status-chip";
+import { useUndo } from "@/components/undo";
 import { btnSmall } from "@/components/ui";
 import { approvePlan, completePlan } from "./actions";
 import type { PickerData } from "./day-picker";
@@ -33,7 +34,22 @@ export function PlanRow({
   picker: PickerData;
 }) {
   const [sheet, setSheet] = useState<"edit" | "move" | "copy" | null>(null);
+  const { hidden, showError } = useUndo();
+  // Approve / Done show at once; a failed save puts the old status back.
+  const [status, setStatus] = useOptimistic(plan.status);
+  const [pending, start] = useTransition();
+  const save = (next: "approved" | "completed", action: (id: string) => Promise<void>) =>
+    start(async () => {
+      setStatus(next);
+      try {
+        await action(plan.id);
+      } catch {
+        showError("Couldn't save. Check your connection and try again.");
+      }
+    });
   const kind = sessionKind(plan.session_type);
+
+  if (hidden.has(plan.id)) return null;
 
   const template = templates.find((t) => t.id === plan.template_id) ?? null;
   const target = [
@@ -64,17 +80,17 @@ export function PlanRow({
           )}
         </span>
         <span className="flex shrink-0 items-center gap-2">
-          <StatusChip status={plan.status} />
+          <StatusChip status={status} />
           <span className="text-xs text-emerald-400">Edit ›</span>
         </span>
       </button>
 
-      {plan.status !== "completed" && (
+      {status !== "completed" && (
         <div className="mt-3 flex flex-wrap items-center gap-2">
-          {plan.status === "proposed" && (
-            <form action={approvePlan.bind(null, plan.id)}>
-              <button className={btn}>Approve</button>
-            </form>
+          {status === "proposed" && (
+            <button type="button" disabled={pending} className={btn} onClick={() => save("approved", approvePlan)}>
+              Approve
+            </button>
           )}
           {kind === "gym" && (
             <Link
@@ -92,9 +108,9 @@ export function PlanRow({
               Log it
             </Link>
           )}
-          <form action={completePlan.bind(null, plan.id)}>
-            <button className={btn}>Done</button>
-          </form>
+          <button type="button" disabled={pending} className={btn} onClick={() => save("completed", completePlan)}>
+            Done
+          </button>
         </div>
       )}
 

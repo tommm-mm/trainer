@@ -1,19 +1,20 @@
 import Link from "next/link";
 import { PageShell } from "@/components/bottom-nav";
+import { SubmitButton } from "@/components/pending";
 import { btnSmall } from "@/components/ui";
 import { addDays, formatDay, weekDays } from "@/lib/dates";
 import { formatNumber } from "@/lib/format";
 import { readinessScore } from "@/lib/readiness";
 import { TRAVEL_LABEL } from "@/lib/week-checks";
 import { createClient } from "@/lib/supabase/server";
-import { resolveFlag } from "./week/actions";
-import { SyncButton } from "./week/sync-button";
-import { FeedbackCard } from "./week/feedback-card";
-import { QuickCheckin } from "./week/quick-checkin";
-import { dayState, loadWeek, type WeekData } from "./week/load";
-import { ReadinessCard, type TrendPoint } from "./today/readiness-card";
-import { LastSessionCard, WeekRingsCard, type Ring } from "./today/more-cards";
-import { SessionCard } from "./today/session-card";
+import { resolveFlag } from "../week/actions";
+import { SyncButton } from "../week/sync-button";
+import { FeedbackCard } from "../week/feedback-card";
+import { QuickCheckin } from "../week/quick-checkin";
+import { dayState, loadWeek, type WeekData } from "../week/load";
+import { ReadinessCard, type TrendPoint } from "../today/readiness-card";
+import { LastSessionCard, WeekRingsCard, type Ring } from "../today/more-cards";
+import { SessionCard } from "../today/session-card";
 
 // Today: am I ready, what do I do, what needs me. The week lives on Plan.
 export default async function TodayPage() {
@@ -146,7 +147,7 @@ export default async function TodayPage() {
                 <p className="text-amber-100/80">{f.description}</p>
               </div>
               <form action={resolveFlag.bind(null, f.id)}>
-                <button className={btnSmall}>Resolve</button>
+                <SubmitButton className={btnSmall}>Resolve</SubmitButton>
               </form>
             </div>
           ))}
