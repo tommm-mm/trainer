@@ -2,6 +2,8 @@
 
 import { useActionState, useState } from "react";
 import { btnPrimary, btnSmall, inputCls, labelCls } from "@/components/ui";
+import { SubmitButton } from "@/components/pending";
+import { DeleteButton, useUndo } from "@/components/undo";
 import { formatDay } from "@/lib/dates";
 import { TRAVEL_LABEL, type TravelKind } from "@/lib/week-checks";
 import type { Trip } from "../week/load";
@@ -15,7 +17,9 @@ const HINT: Record<TravelKind, string> = {
 };
 
 /** Travel mode on Plan: your trips, the PT's proposed ones, and a form to add one. */
-export function TravelCard({ trips, today }: { trips: Trip[]; today: string }) {
+export function TravelCard({ trips: all, today }: { trips: Trip[]; today: string }) {
+  const { hidden } = useUndo();
+  const trips = all.filter((t) => !hidden.has(t.id));
   const [open, setOpen] = useState(false);
   const [state, action, pending] = useActionState(addTrip, { error: null });
   const proposed = trips.filter((t) => t.status === "proposed");
@@ -55,12 +59,12 @@ export function TravelCard({ trips, today }: { trips: Trip[]; today: string }) {
                 <div className="flex shrink-0 gap-1.5">
                   {t.status === "proposed" && (
                     <form action={approveTrip.bind(null, t.id)}>
-                      <button className="rounded-full bg-emerald-500 px-3 py-1 text-xs font-semibold text-neutral-950">Approve</button>
+                      <SubmitButton className="rounded-full bg-emerald-500 px-3 py-1 text-xs font-semibold text-neutral-950">Approve</SubmitButton>
                     </form>
                   )}
-                  <form action={deleteTrip.bind(null, t.id)}>
-                    <button className={btnSmall}>{t.status === "proposed" ? "Reject" : "Remove"}</button>
-                  </form>
+                  <DeleteButton id={t.id} label="Trip" action={deleteTrip.bind(null, t.id)} className={btnSmall}>
+                    {t.status === "proposed" ? "Reject" : "Remove"}
+                  </DeleteButton>
                 </div>
               </div>
             </li>

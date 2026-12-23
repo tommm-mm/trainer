@@ -6,6 +6,7 @@ import { formatDay, isISODate, todayISO } from "@/lib/dates";
 import { formatNumber } from "@/lib/format";
 import { redirect } from "next/navigation";
 import { sessionKind, sessionLabel } from "@/lib/sessions";
+import { DeleteButton, Undoable } from "@/components/undo";
 import { deleteActivity } from "./actions";
 import { LogForm } from "./log-form";
 
@@ -75,7 +76,8 @@ export default async function LogPage({ searchParams }: PageProps<"/log">) {
         ) : (
           <ul className="divide-y divide-neutral-800 rounded-2xl bg-neutral-900">
             {recent.map((r) => (
-              <li key={r.id} className="flex items-center justify-between gap-2 px-3 py-2 text-sm">
+              <Undoable key={r.id} id={r.id}>
+              <li className="flex items-center justify-between gap-2 px-3 py-2 text-sm">
                 <div className="min-w-0">
                   <p className="truncate">{r.text}</p>
                   <p className="text-xs text-neutral-500">
@@ -83,13 +85,10 @@ export default async function LogPage({ searchParams }: PageProps<"/log">) {
                   </p>
                 </div>
                 {r.source !== "garmin" && (
-                  <form
-                    action={deleteActivity.bind(null, r.id)}
-                  >
-                    <button className={btnDanger}>Delete</button>
-                  </form>
+                  <DeleteButton id={r.id} label="Run" action={deleteActivity.bind(null, r.id)} className={btnDanger} />
                 )}
               </li>
+              </Undoable>
             ))}
           </ul>
         )}

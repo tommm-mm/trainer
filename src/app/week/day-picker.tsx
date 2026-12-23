@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { formatDay, formatWeekRange, mondayOf, weekDays } from "@/lib/dates";
+import { useUndo } from "@/components/undo";
 import { sessionKind } from "@/lib/sessions";
 import { slotLabel, type Slot } from "@/lib/plan-edit";
 
@@ -23,7 +24,9 @@ export function DayPicker({ data, value, current, onChange }: {
   current?: string;
   onChange: (day: string) => void;
 }) {
-  const { today, weeks, slots } = data;
+  const { today, weeks } = data;
+  const { hidden } = useUndo();
+  const slots = data.slots.filter((s) => !hidden.has(s.id));
   const [i, setI] = useState(() => Math.max(0, weeks.indexOf(mondayOf(value ?? current ?? today))));
   const arrow = "flex h-11 w-11 items-center justify-center rounded-full bg-neutral-800 text-lg disabled:opacity-30";
 

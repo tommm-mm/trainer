@@ -5,6 +5,7 @@ import { useState, useTransition } from "react";
 import type { ActionState } from "@/lib/form";
 import { formatDay, mondayOf } from "@/lib/dates";
 import { canSwap, moveError, slotLabel, type Slot } from "@/lib/plan-edit";
+import { useUndo } from "@/components/undo";
 import { Sheet } from "@/components/sheet";
 import { duplicatePlan, movePlan, swapPlans } from "./actions";
 import { DayPicker, type PickerData } from "./day-picker";
@@ -23,11 +24,12 @@ export function MoveSheet({ plan, picker, mode, onClose }: {
   onClose: () => void;
 }) {
   const router = useRouter();
+  const { hidden } = useUndo();
   const [to, setTo] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
 
-  const there = to ? picker.slots.filter((s) => s.day === to && s.id !== plan.id) : [];
+  const there = to ? picker.slots.filter((s) => s.day === to && s.id !== plan.id && !hidden.has(s.id)) : [];
   const swaps = mode === "move" ? there.filter((s) => canSwap(plan, s, picker.today)) : [];
   const blocked = to && mode === "move" ? moveError(plan, to, picker.today) : null;
 
