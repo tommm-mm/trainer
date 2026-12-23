@@ -121,7 +121,7 @@ export async function loadWeek(week: string | string[] | undefined) {
     // What's on each day a session can move to (the day picker).
     supabase
       .from("weekly_plans")
-      .select("id, day, session_type, target_distance_km, status")
+      .select("id, day, session_type, target_distance_km, status, notes")
       .gte("day", weeks[0])
       .lte("day", addDays(weeks[weeks.length - 1], 6))
       .order("day")

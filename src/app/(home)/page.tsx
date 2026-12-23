@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { PageShell } from "@/components/bottom-nav";
-import { SubmitButton } from "@/components/pending";
+import { CoachInbox } from "@/components/coach-inbox";
 import { btnSmall } from "@/components/ui";
-import { addDays, formatDay, weekDays } from "@/lib/dates";
+import { addDays, formatDay, mondayOf, weekDays } from "@/lib/dates";
 import { formatNumber } from "@/lib/format";
 import { readinessScore } from "@/lib/readiness";
 import { TRAVEL_LABEL } from "@/lib/week-checks";
@@ -14,7 +14,9 @@ import { QuickCheckin } from "../week/quick-checkin";
 import { dayState, loadWeek, type WeekData } from "../week/load";
 import { ReadinessCard, type TrendPoint } from "../today/readiness-card";
 import { LastSessionCard, WeekRingsCard, type Ring } from "../today/more-cards";
+import { InlineButton, NeedCard, ProposedSessions, type ProposedWeek } from "../today/needs-you";
 import { SessionCard } from "../today/session-card";
+import { approveTrip } from "../plan/travel-actions";
 
 // Today: am I ready, what do I do, what needs me. The week lives on Plan.
 export default async function TodayPage() {
@@ -35,10 +37,22 @@ export default async function TodayPage() {
   const todayPlans = plans.filter((p) => p.day === today && p.status !== "proposed");
   const plan = w.action?.kind === "plan" ? (plans.find((p) => p.id === (w.action as { planId: string }).planId) ?? null) : null;
   const doneToday = activities.filter((a) => a.date === today && a.type !== "other");
-  const proposals = (inbox?.items.length ?? 0) + (inbox?.questions.length ?? 0) + w.proposedCount;
-  const tripsProposed = w.trips.filter((t) => t.status === "proposed").length;
+  // Proposed sessions of this week and next (the coach plans ahead).
+  const proposedWeeks: ProposedWeek[] = w.picker.weeks
+    .map((monday, i) => ({
+      monday,
+      title: i === 0 ? "This week" : i === 1 ? "Next week" : formatDay(monday),
+      sessions: w.picker.slots.filter((s) => s.status === "proposed" && mondayOf(s.day) === monday),
+      // Only this week's checks are loaded here.
+      warnings: monday === w.monday ? w.checks : null,
+    }))
+    .filter((x) => x.sessions.length > 0);
+  const proposedSessions = proposedWeeks.reduce((n, x) => n + x.sessions.length, 0);
+  const changes = (inbox?.items.length ?? 0) + (inbox?.questions.length ?? 0);
+  const proposals = changes + proposedSessions;
+  const tripsProposed = w.trips.filter((t) => t.status === "proposed");
   const travelToday = w.travel.get(today);
-  const needs = (proposals > 0 ? 1 : 0) + (tripsProposed > 0 ? 1 : 0) + flags.length + (nextFeedback ? 1 : 0) + (w.showQuickCheckin ? 1 : 0);
+  const needs = (proposals > 0 ? 1 : 0) + (tripsProposed.length > 0 ? 1 : 0) + flags.length + (nextFeedback ? 1 : 0) + (w.showQuickCheckin ? 1 : 0);
   const blockLine = seasonWeek
     ? `${seasonWeek.block.name} · week ${seasonWeek.weekInBlock}/${seasonWeek.block.weeks.length}${seasonWeek.week.is_deload ? " · lighter" : ""}`
     : null;
@@ -103,12 +117,6 @@ export default async function TodayPage() {
         </p>
       )}
 
-      <LastSessionCard sessions={lastRes.data ?? []} />
-
-      <WeekRingsCard title={`This week · ${formatDay(w.monday)} – ${formatDay(addDays(w.monday, 6))}`} rings={rings(w)}>
-        <WeekStrip w={w} />
-      </WeekRingsCard>
-
       {needs > 0 && (
         <section className="mb-4 flex flex-col gap-2.5">
           <p className="flex items-center gap-2 text-[11px] uppercase tracking-wider text-neutral-400">
@@ -116,69 +124,89 @@ export default async function TodayPage() {
             <span className="rounded-full bg-amber-400 px-1.5 font-bold tracking-normal text-neutral-950">{needs}</span>
           </p>
 
-          {proposals > 0 && (
-            <Link href="/plan#proposals" className="flex items-center gap-3 rounded-2xl bg-neutral-900 p-4">
-              <div className="flex-1">
-                <p className="text-[15px] font-semibold">PT proposals</p>
-                <p className="text-sm text-neutral-400">
-                  {proposals} change{proposals === 1 ? "" : "s"} to approve
-                </p>
-              </div>
-              <span className="text-sm font-semibold text-emerald-400">Review ›</span>
-            </Link>
-          )}
-
-          {tripsProposed > 0 && (
-            <Link href="/plan#travel" className="flex items-center gap-3 rounded-2xl bg-neutral-900 p-4">
-              <div className="flex-1">
-                <p className="text-[15px] font-semibold">✈ Trip proposed by your PT</p>
-                <p className="text-sm text-neutral-400">
-                  {tripsProposed} to approve
-                </p>
-              </div>
-              <span className="text-sm font-semibold text-emerald-400">Review ›</span>
-            </Link>
-          )}
-
           {flags.map((f) => (
             <div key={f.id} className="flex items-start justify-between gap-3 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4">
               <div className="text-sm">
                 <p className="font-medium text-amber-200">⚑ {f.type.replace(/_/g, " ")}</p>
                 <p className="text-amber-100/80">{f.description}</p>
               </div>
-              <form action={resolveFlag.bind(null, f.id)}>
-                <SubmitButton className={btnSmall}>Resolve</SubmitButton>
-              </form>
+              <InlineButton action={resolveFlag.bind(null, f.id)} className={`${btnSmall} h-10 px-4`}>
+                Resolve
+              </InlineButton>
             </div>
           ))}
 
-          {nextFeedback && (
-            <div>
-              <FeedbackCard
-                key={nextFeedback.id}
-                activity={{
-                  id: nextFeedback.id,
-                  title: nextFeedback.name ?? (nextFeedback.type === "run" ? "Run" : "Strength"),
-                  subtitle: [
-                    nextFeedback.distance_km ? `${formatNumber(nextFeedback.distance_km)} km` : null,
-                    nextFeedback.avg_pace ? `${nextFeedback.avg_pace}/km` : null,
-                    nextFeedback.duration_min ? `${formatNumber(nextFeedback.duration_min, 0)} min` : null,
-                    nextFeedback.avg_hr ? `${nextFeedback.avg_hr} bpm` : null,
-                  ]
-                    .filter(Boolean)
-                    .join(" · "),
-                }}
-              />
-              {pendingFeedback.length > 1 && (
-                <p className="mt-1 text-xs text-neutral-500">+{pendingFeedback.length - 1} more waiting for feedback</p>
-              )}
-            </div>
+          {proposals > 0 && (
+            <NeedCard
+              title="PT proposals"
+              sub={[
+                proposedSessions > 0 ? `${proposedSessions} session${proposedSessions === 1 ? "" : "s"}` : null,
+                changes > 0 ? `${changes} change${changes === 1 ? "" : "s"}` : null,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            >
+              <ProposedSessions weeks={proposedWeeks} />
+              {inbox && <CoachInbox items={inbox.items} questions={inbox.questions} bare />}
+            </NeedCard>
           )}
 
-          {w.showQuickCheckin && <QuickCheckin lastDaysAgo={w.daysSinceCheckin} />}
+          {tripsProposed.length > 0 && (
+            <NeedCard title="✈ Trip proposed by your PT" sub={`${tripsProposed.length} to approve`}>
+              {tripsProposed.map((t) => (
+                <div key={t.id} className="flex items-start justify-between gap-3">
+                  <div className="min-w-0 text-sm">
+                    <p className="font-medium">
+                      {formatDay(t.start_date)}
+                      {t.end_date !== t.start_date ? ` – ${formatDay(t.end_date)}` : ""} · {TRAVEL_LABEL[t.kind]}
+                    </p>
+                    {t.note && <p className="text-xs text-neutral-400">{t.note}</p>}
+                  </div>
+                  <InlineButton action={approveTrip.bind(null, t.id)} className="h-10 shrink-0 rounded-full bg-emerald-500 px-4 text-xs font-semibold text-neutral-950">
+                    Approve
+                  </InlineButton>
+                </div>
+              ))}
+              <Link href="/plan#travel" className="text-sm font-semibold text-emerald-400">
+                Reject or add trips on Plan ›
+              </Link>
+            </NeedCard>
+          )}
+
+          {nextFeedback && (
+            <NeedCard
+              key={nextFeedback.id}
+              title={`How did it go? ${nextFeedback.name ?? (nextFeedback.type === "run" ? "Run" : "Strength")}`}
+              sub={[
+                formatDay(nextFeedback.date),
+                nextFeedback.distance_km ? `${formatNumber(nextFeedback.distance_km)} km` : null,
+                nextFeedback.avg_pace ? `${nextFeedback.avg_pace}/km` : null,
+                !nextFeedback.distance_km && nextFeedback.duration_min ? `${formatNumber(nextFeedback.duration_min, 0)} min` : null,
+                pendingFeedback.length > 1 ? `+${pendingFeedback.length - 1} more` : null,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            >
+              <FeedbackCard activityId={nextFeedback.id} />
+            </NeedCard>
+          )}
+
+          {w.showQuickCheckin && (
+            <NeedCard
+              title="How are your legs today?"
+              sub={`10-second check-in · ${w.daysSinceCheckin === null ? "none yet" : w.daysSinceCheckin === 1 ? "last one yesterday" : `last one ${w.daysSinceCheckin} days ago`}`}
+            >
+              <QuickCheckin />
+            </NeedCard>
+          )}
         </section>
       )}
 
+      <LastSessionCard sessions={lastRes.data ?? []} />
+
+      <WeekRingsCard title={`This week · ${formatDay(w.monday)} – ${formatDay(addDays(w.monday, 6))}`} rings={rings(w)}>
+        <WeekStrip w={w} />
+      </WeekRingsCard>
     </PageShell>
   );
 }
