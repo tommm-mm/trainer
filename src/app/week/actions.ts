@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { niggleField, saveSessionLegs } from "@/app/checkin/legs";
 import { getActiveGoal } from "@/lib/queries";
 import { isISODate, mondayOf, todayISO } from "@/lib/dates";
+import { lighterNote, lighterVersion } from "@/lib/lighter";
 import { canSwap, moveError, statusAfterMove } from "@/lib/plan-edit";
 import {
   FormError,
@@ -74,6 +75,52 @@ export async function movePlan(id: string, day: string): Promise<ActionState> {
       .update({ day, week_start_date: mondayOf(day), status: statusAfterMove(plan.status) })
       .eq("id", id);
     if (error) throw error;
+  } catch (err) {
+    return toErrorState(err);
+  }
+  revalidatePath("/", "layout");
+  return { error: null, ok: true };
+}
+
+export type PlanBefore = { session_type: string; target_distance_km: number | null; notes: string | null; status: string };
+
+/** Your tap on "Switch to…": today's hard or long run becomes its easier version. */
+export async function lightenPlan(id: string, score: number): Promise<ActionState & { before?: PlanBefore }> {
+  let before: PlanBefore;
+  try {
+    if (!Number.isInteger(score) || score < 0 || score > 100) throw new FormError("Invalid score.");
+    const supabase = await createClient();
+    const plan = await getPlan(supabase, id);
+    const easier = lighterVersion(plan);
+    if (!easier || plan.day !== todayISO() || !["approved", "edited"].includes(plan.status)) {
+      throw new FormError("This session changed in the meantime. Reload and try again.");
+    }
+    before = { session_type: plan.session_type, target_distance_km: plan.target_distance_km, notes: plan.notes, status: plan.status };
+    const { error } = await supabase
+      .from("weekly_plans")
+      .update({ ...easier, notes: lighterNote(plan, score), status: "edited" })
+      .eq("id", id);
+    if (error) throw error;
+  } catch (err) {
+    return toErrorState(err);
+  }
+  revalidatePath("/", "layout");
+  return { error: null, ok: true, before };
+}
+
+/** Undo of `lightenPlan`; refused once the session is done. */
+export async function restorePlan(id: string, before: PlanBefore): Promise<ActionState> {
+  try {
+    if (!["approved", "edited"].includes(before.status)) throw new FormError("Invalid status.");
+    const supabase = await createClient();
+    const { data, error } = await supabase
+      .from("weekly_plans")
+      .update({ session_type: before.session_type, target_distance_km: before.target_distance_km, notes: before.notes, status: before.status })
+      .eq("id", id)
+      .eq("status", "edited")
+      .select("id");
+    if (error) throw error;
+    if (!data?.length) throw new FormError("This session changed in the meantime, so it can't be undone.");
   } catch (err) {
     return toErrorState(err);
   }

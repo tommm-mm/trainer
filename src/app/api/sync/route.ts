@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
+import { toErrorState } from "@/lib/form";
 import { createClient } from "@/lib/supabase/server";
 import { syncGarmin } from "@/lib/sync";
 
@@ -19,7 +20,7 @@ export async function POST() {
     revalidatePath("/", "layout");
     return NextResponse.json(result);
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
+    const message = toErrorState(err).error ?? "Sync failed.";
     console.error("[sync] failed:", message);
     return NextResponse.json({ error: message }, { status: 502 });
   }

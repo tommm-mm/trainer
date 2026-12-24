@@ -24,8 +24,9 @@ describe("todayCall", () => {
   it("follows readiness and the session", () => {
     expect(call({ readiness: r(85, { hrv: 90 }) })).toBe("Great day to train");
     expect(call({ readiness: r(70, { hrv: 70 }) })).toBe("Good to go. Keep the plan.");
-    expect(call({ readiness: r(45, { hrv: 30 }), hard: true })).toBe("Make today lighter?");
-    expect(call({ readiness: r(45, { hrv: 30 }) })).toBe("Take it easy today");
+    expect(call({ readiness: r(45, { hrv: 30 }), hard: true })).toBe("Keep the plan, start gently");
+    expect(call({ readiness: r(44, { hrv: 30 }), hard: true })).toBe("Make today lighter?");
+    expect(call({ readiness: r(44, { hrv: 30 }) })).toBe("Take it easy today");
     expect(call({})).toBe("Your plan for today");
   });
   it("without a session", () => {
