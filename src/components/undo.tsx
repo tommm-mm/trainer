@@ -1,14 +1,15 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import type { ActionState } from "@/lib/form";
 
 /** How long "Undo" stays up before the delete really happens. */
 export const UNDO_MS = 5000;
 
 type Pending = { id: string; label: string; commit: () => Promise<void> };
-type Ctx = { hidden: ReadonlySet<string>; remove: (p: Pending) => void; showError: (message: string) => void };
+type Ctx = { hidden: ReadonlySet<string>; remove: (p: Pending) => void; showError: (message: string) => void; /** For a change already saved: a toast whose Undo reverts it. */ offerUndo: (text: string, revert: () => Promise<ActionState>) => void };
 
-const UndoContext = createContext<Ctx>({ hidden: new Set(), remove: () => {}, showError: () => {} });
+const UndoContext = createContext<Ctx>({ hidden: new Set(), remove: () => {}, showError: () => {}, offerUndo: () => {} });
 export const useUndo = () => useContext(UndoContext);
 
 /**
@@ -19,7 +20,7 @@ export const useUndo = () => useContext(UndoContext);
  */
 export function UndoProvider({ children }: { children: React.ReactNode }) {
   const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
-  const [toast, setToast] = useState<{ text: string; undo: boolean } | null>(null);
+  const [toast, setToast] = useState<{ text: string; undo: boolean; revert?: () => Promise<ActionState> } | null>(null);
   const waiting = useRef<{ item: Pending; timer: ReturnType<typeof setTimeout> } | null>(null);
   const [, start] = useTransition();
 
@@ -55,6 +56,15 @@ export function UndoProvider({ children }: { children: React.ReactNode }) {
   );
 
   const undo = () => {
+    const revert = toast?.revert;
+    if (revert) {
+      setToast(null);
+      start(async () => {
+        const res = await revert().catch(() => ({ error: "Couldn't undo. Check your connection and try again." }));
+        if (res.error) setToast({ text: res.error, undo: false });
+      });
+      return;
+    }
     const w = waiting.current;
     if (!w) return;
     clearTimeout(w.timer);
@@ -75,7 +85,17 @@ export function UndoProvider({ children }: { children: React.ReactNode }) {
     flush();
     setToast({ text, undo: false });
   }, [flush]);
-  const ctx = useMemo(() => ({ hidden, remove, showError }), [hidden, remove, showError]);
+  const offerUndo = useCallback((text: string, revert: () => Promise<ActionState>) => {
+    flush();
+    setToast({ text, undo: true, revert });
+  }, [flush]);
+  // A saved change can be undone for a while; then the toast just goes.
+  useEffect(() => {
+    if (!toast?.revert) return;
+    const timer = setTimeout(() => setToast((t) => (t === toast ? null : t)), 2 * UNDO_MS);
+    return () => clearTimeout(timer);
+  }, [toast]);
+  const ctx = useMemo(() => ({ hidden, remove, showError, offerUndo }), [hidden, remove, showError, offerUndo]);
 
   return (
     <UndoContext.Provider value={ctx}>

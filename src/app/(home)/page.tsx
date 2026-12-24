@@ -5,7 +5,7 @@ import { btnSmall } from "@/components/ui";
 import { addDays, formatDay, mondayOf, weekDays } from "@/lib/dates";
 import { formatNumber } from "@/lib/format";
 import { readinessScore } from "@/lib/readiness";
-import { isQuality, TRAVEL_LABEL } from "@/lib/week-checks";
+import { TRAVEL_LABEL } from "@/lib/week-checks";
 import { createClient } from "@/lib/supabase/server";
 import { resolveFlag } from "../week/actions";
 import { SyncButton } from "../week/sync-button";
@@ -13,12 +13,14 @@ import { FeedbackCard } from "../week/feedback-card";
 import { QuickCheckin } from "../week/quick-checkin";
 import { dayState, loadWeek, type WeekData } from "../week/load";
 import { CallCard } from "../today/call-card";
+import { LighterCard } from "../today/lighter-card";
 import { Dials } from "../today/dials";
 import { BAND_LOOK } from "@/components/dial";
 import { DaySessions } from "@/components/day-sessions";
-import { dayLoad, dayTotal } from "@/lib/day-load";
+import { dayLoad, dayTotal, sessionEstimate } from "@/lib/day-load";
 import { sessionKind } from "@/lib/sessions";
-import { todayCall } from "@/lib/today-call";
+import { lighterVersion } from "@/lib/lighter";
+import { LOW_SCORE, todayCall, type Call } from "@/lib/today-call";
 import { LastSessionCard, WeekCard, type WeekBar } from "../today/more-cards";
 import { InlineButton, NeedCard, ProposedSessions, type ProposedWeek } from "../today/needs-you";
 import { approveTrip } from "../plan/travel-actions";
@@ -47,10 +49,27 @@ export default async function TodayPage() {
   const call = todayCall({
     readiness,
     action: w.action,
-    hard: !!plan && (isQuality(plan) || plan.session_type === "long_run"),
+    hard: !!plan && lighterVersion(plan) !== null,
     kind: plan ? sessionKind(plan.session_type) : null,
     finished: todaySessions.length > 0 && todayPlans.every((p) => p.status === "completed"),
   });
+  // A low score from last night and a big run today: offer its easier version (only a tap applies it).
+  const low = readiness?.date === today && readiness.score < LOW_SCORE;
+  const lighter = low && plan && w.action?.kind === "plan" ? lighterVersion(plan) : null;
+  const cal = weekLoad?.athlete.calibration;
+  const before = plan && cal ? sessionEstimate(plan, cal) : null;
+  const after = lighter && cal ? sessionEstimate(lighter, cal) : null;
+  const estimates: [number, number] | null = before && after ? [before, after] : null;
+  const normalCard = (c: Call) => (
+    <CallCard
+      call={c}
+      action={w.action}
+      plan={plan}
+      picker={w.picker}
+      stale={!!readiness && readiness.date !== today}
+      signals={w.recovery?.signals ?? []}
+    />
+  );
   // Proposed sessions of this week and next (the coach plans ahead).
   const proposedWeeks: ProposedWeek[] = w.picker.weeks
     .map((monday, i) => ({
@@ -112,14 +131,21 @@ export default async function TodayPage() {
 
       <Dials r={readiness} load={load} />
 
-      <CallCard
-        call={call}
-        action={w.action}
-        plan={plan}
-        picker={w.picker}
-        stale={!!readiness && readiness.date !== today}
-        signals={w.recovery?.signals ?? []}
-      />
+      {plan && lighter && readiness ? (
+        <LighterCard
+          call={call}
+          plan={plan}
+          lighter={lighter}
+          loads={estimates}
+          score={readiness.score}
+          picker={w.picker}
+          signals={w.recovery?.signals ?? []}
+        >
+          {normalCard({ title: "Keeping the plan", text: "Warm up slowly, and stop the hard part if it feels wrong." })}
+        </LighterCard>
+      ) : (
+        normalCard(call)
+      )}
       {travelToday && (
         <p className="mb-4 rounded-xl bg-sky-500/10 px-3 py-2 text-sm text-sky-200">
           ✈ Travel · {TRAVEL_LABEL[travelToday.kind].toLowerCase()} today{travelToday.note ? ` · ${travelToday.note}` : ""}

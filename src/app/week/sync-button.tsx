@@ -87,7 +87,7 @@ export function SyncButton({ stale = false }: { stale?: boolean }) {
       <button
         onClick={() => void sync()}
         disabled={status.state === "syncing"}
-        className={btnSmall}
+        className={`${btnSmall} shrink-0 whitespace-nowrap`}
       >
         {status.state === "syncing" ? "Syncing…" : "↻ Garmin"}
       </button>

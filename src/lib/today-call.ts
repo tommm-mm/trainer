@@ -31,6 +31,13 @@ export function readinessReason(r: Readiness): string {
   return `${s.charAt(0).toUpperCase()}${s.slice(1)}.`;
 }
 
+/**
+ * Under this, Today suggests going easier. Stricter than the "easy" band (under
+ * 60) on purpose: over 71 days to Dec 2026 the average score was 54, so 60 would
+ * have questioned 11 of 22 hard or long days; 45 questions 5.
+ */
+export const LOW_SCORE = 45;
+
 export type Call = { title: string; text: string };
 
 export function todayCall(x: {
@@ -44,7 +51,7 @@ export function todayCall(x: {
 }): Call {
   const { readiness: r, action } = x;
   const why = r ? readinessReason(r) : "No Garmin data from last night yet.";
-  const low = r?.band === "easy" || r?.band === "rest";
+  const low = !!r && r.score < LOW_SCORE;
   switch (action?.kind) {
     case "resume":
       return { title: "Workout in progress", text: "Pick up where you left off." };
@@ -63,6 +70,7 @@ export function todayCall(x: {
           title: "Take it easy today",
           text: `${why} ${x.kind === "gym" ? "Keep a rep or two more in reserve." : x.kind === "run" ? "Keep the run truly easy." : ""}`.trim(),
         };
+      if (r.band === "easy") return { title: "Keep the plan, start gently", text: why };
       return { title: r.band === "ready" ? "Great day to train" : "Good to go. Keep the plan.", text: why };
     default:
       return { title: "Today", text: why };
